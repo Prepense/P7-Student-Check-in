@@ -1,18 +1,16 @@
 import './style.css';
 import { version as appVersion } from '../package.json';
 import QRCode from 'qrcode';
-import { createIcons, GraduationCap, Settings, Plus, Play, Square, RefreshCw, Upload, Download, Search, QrCode, ExternalLink, Copy, X, CheckCircle, LogOut, CalendarDays, Users, ClipboardCheck, ArrowLeft, Camera, Trash2, RotateCcw, Usb, Wifi, Pencil, PictureInPicture2 } from 'lucide';
+import { createIcons, GraduationCap, Settings, Plus, Play, Square, RefreshCw, Upload, Download, Search, QrCode, ExternalLink, Copy, X, CheckCircle, LogOut, CalendarDays, Users, ClipboardCheck, ArrowLeft, Camera, Trash2, RotateCcw, Pencil, PictureInPicture2 } from 'lucide';
 import { readSheet } from 'read-excel-file/browser';
 import { DOMAIN, navigationViews, validateStudents, sessionMinuteOffsets, sessionTimesFromMinutes, sessionDefaults, attendanceRows, orderedRoster, attendanceScore, scoreSummary, sessionStatus, csvText, qrTokenFromText, escapeHtml as e } from './domain.js';
 import { api, loadConfig, connectFirebase, login, signup, verifyEmail, refreshAccount, logout, resetPassword } from './backend.js';
 import { DEMO_KEY, seedDemo } from './demo.js';
 import { mountQrScanner, closeQrScanner } from './scanner.js';
-import { SerialBridge } from './serial-bridge.js';
 import { QrPresenter } from './qr-presenter.js';
-import { NotebookBridge } from './notebook-bridge.js';
 import { createLeaveUI } from './leave-requests.js';
 
-const icons = { GraduationCap, Settings, Plus, Play, Square, RefreshCw, Upload, Download, Search, QrCode, ExternalLink, Copy, X, CheckCircle, LogOut, CalendarDays, Users, ClipboardCheck, ArrowLeft, Camera, Trash2, RotateCcw, Usb, Wifi, Pencil, PictureInPicture2 };
+const icons = { GraduationCap, Settings, Plus, Play, Square, RefreshCw, Upload, Download, Search, QrCode, ExternalLink, Copy, X, CheckCircle, LogOut, CalendarDays, Users, ClipboardCheck, ArrowLeft, Camera, Trash2, RotateCcw, Pencil, PictureInPicture2 };
 const app = document.querySelector('#app');
 const modal = document.querySelector('#modal');
 const initialUrl = new URL(location.href);
@@ -44,17 +42,11 @@ const date = (value) => value ? new Date(value).toLocaleDateString('th-TH', { da
 const statusLabels = { SCHEDULED: 'ยังไม่เปิด', OPEN: 'กำลังเช็คชื่อ', LATE: 'กำลังเช็คชื่อ', CLOSED: 'ปิดแล้ว', ON_TIME: 'ตรงเวลา', PENDING: 'ยังไม่เช็คชื่อ', LEAVE_APPROVED: 'ลาอนุมัติ · 1 คะแนน' };
 const badge = (status) => `<span class="badge ${e(status.toLowerCase())}">${e(statusLabels[status] || (status === 'LATE' ? 'สาย' : status))}</span>`;
 const canTeach = () => state.mode === 'demo' || ['instructor', 'admin'].includes(state.user?.role);
-const usbBridge = new SerialBridge({ onChange: updateUsbStatus, onInterrupted: invalidateUsbQr, onRecovered: () => { invalidateUsbQr(); void refreshQr(); } });
-const notebookBridge = new NotebookBridge({ onChange: updateNotebookStatus, onInterrupted: invalidateUsbQr,
-  onRecovered: () => { invalidateUsbQr(); void refreshQr(); }, onTick: () => {
-    syncNotebookQr();
-    if (state.nextQr && performance.now() >= state.nextQr && !state.busy) void refreshQr();
-  } });
 const qrPresenter = new QrPresenter({ onChange: () => {
   updatePresenterButton();
-  if (!qrPresenter.isOpen && !qrPresenter.opening && document.hidden && !usbBridge.connected && !notebookBridge.connected) clearQr();
+  if (!qrPresenter.isOpen && !qrPresenter.opening && document.hidden) clearQr();
 } });
-const qrRefreshAllowed = () => !document.hidden || usbBridge.connected || notebookBridge.connected || qrPresenter.isOpen;
+const qrRefreshAllowed = () => !document.hidden || qrPresenter.isOpen;
 const leaveUI = createLeaveUI({ api, mode: () => state.mode, studentId: () => state.mode === 'demo' ? state.studentId : state.user?.student_id || '',
   sectionId: () => state.sectionId, sessionId: () => state.sessionId, modal, showModal, render, toast,
   onReviewed: async () => {
@@ -64,24 +56,6 @@ const leaveUI = createLeaveUI({ api, mode: () => state.mode, studentId: () => st
       if (generation === state.generation && state.sessionId === id) { state.attendance = result.attendance; render(); }
     }
   } });
-
-function updateNotebookStatus() {
-  const button = document.querySelector('[data-action="notebook-connect"]');
-  const node = document.querySelector('#notebook-status');
-  if (!button || !node) return;
-  button.disabled = state.busy || state.loading;
-  button.querySelector('span').textContent = notebookBridge.connected || notebookBridge.connecting ? 'ตัดการเชื่อมต่อ hotspot' : 'เชื่อมต่อผ่าน hotspot';
-  const count = notebookBridge.status?.displays?.length || 0;
-  node.textContent = notebookBridge.error || (notebookBridge.connecting ? 'รออนุญาตเชื่อมเว็บไซต์' : notebookBridge.connected ? `Hotspot เชื่อมต่อแล้ว · ${count ? `Display ${count} เครื่อง` : 'รอ Display'}` : 'Hotspot ยังไม่เชื่อมต่อ');
-}
-
-function syncNotebookQr() {
-  const enabled = state.mode === 'live' && !!state.user && canTeach() && state.view === 'teacher' && state.tab === 'attendance';
-  const current = session();
-  const active = enabled && !state.loading && !state.error && writableSection() && current?.active !== false && current && ['OPEN', 'LATE'].includes(sessionStatus(current));
-  notebookBridge.update(active && state.qr ? { url: state.qr.qr_url, deadline: state.qr.deadline } : null, enabled);
-  if (!enabled && (notebookBridge.connected || notebookBridge.connecting)) notebookBridge.disconnect();
-}
 
 function presentationAllowed() { return canTeach() && state.view === 'teacher' && state.tab === 'attendance'; }
 
@@ -98,31 +72,6 @@ function syncQrPresentation() {
   qrPresenter.update(active && state.qr ? { url: state.qr.qr_url, deadline: state.qr.deadline } : null,
     active ? 'กำลังรับ QR...' : 'ปิดรอบเช็คชื่อ');
   updatePresenterButton();
-}
-
-function invalidateUsbQr() {
-  clearQr();
-  // A pre-disconnect API response must not become the first QR in the new stream.
-  state.nextQr = performance.now();
-}
-
-function updateUsbStatus() {
-  const button = document.querySelector('[data-action="usb-connect"]');
-  const node = document.querySelector('#usb-status');
-  if (!button || !node) return;
-  button.disabled = state.busy || (usbBridge.connecting && !usbBridge.wanted) || (!!usbBridge.closing && !usbBridge.wanted) || !navigator.serial;
-  button.querySelector('span').textContent = usbBridge.wanted ? 'ตัดการเชื่อมต่อ USB' : usbBridge.connecting ? 'กำลังเชื่อมต่อ…' : 'เชื่อมต่อ ESP32';
-  const online = usbBridge.status?.displays?.filter(Boolean).length || 0;
-  node.textContent = !navigator.serial ? 'ใช้ Chrome หรือ Edge บนคอมพิวเตอร์' : usbBridge.recovering ? 'กำลังกู้คืนการเชื่อมต่อ USB' : usbBridge.error ? 'USB ขัดข้อง กรุณาเชื่อมต่อใหม่' : usbBridge.connected ? `Host เชื่อมต่อแล้ว · ${online ? `Display ${online} เครื่อง` : 'รอ Display'}` : 'USB ยังไม่เชื่อมต่อ';
-  node.title = usbBridge.error;
-}
-
-function syncUsbQr() {
-  const enabled = state.mode === 'live' && canTeach() && state.view === 'teacher' && state.tab === 'attendance';
-  const current = session();
-  const active = enabled && !state.loading && !state.error && writableSection() && current && current.active !== false && ['OPEN', 'LATE'].includes(sessionStatus(current));
-  usbBridge.update(active && state.qr ? { url: state.qr.qr_url, deadline: state.qr.deadline } : null, enabled);
-  if (!enabled && (usbBridge.wanted || usbBridge.connected || usbBridge.connecting)) void usbBridge.disconnect();
 }
 
 function toast(message, error = false) {
@@ -153,7 +102,6 @@ function render() {
   </main><footer class="sidebar-bottom"><span class="connection-dot ${state.mode === 'demo' ? 'demo' : ''}"></span>${state.mode === 'demo' ? 'ตัวอย่าง · ไม่บันทึกบนคลาวด์' : 'Firebase + Workers'}<small class="account-email">${e(state.user?.email || (state.mode === 'demo' ? 'Demo workspace' : 'ยังไม่เข้าสู่ระบบ'))}</small><span class="app-version" title="เวอร์ชันเว็บไซต์" aria-label="เวอร์ชันเว็บไซต์ ${e(appVersion)}">v${e(appVersion)}</span></footer></div>`;
   createIcons({ icons });
   drawQr();
-  syncUsbQr(); updateUsbStatus(); syncNotebookQr(); updateNotebookStatus();
   if (state.busy) app.querySelectorAll('button, select').forEach((node) => { node.disabled = true; });
 }
 
@@ -212,7 +160,7 @@ function teacherView() {
   <p id="qr-status" class="muted qr-status" role="status">${state.mode === 'demo' ? 'QR ตัวอย่าง · อายุ 20 วินาที' : 'QR จาก Cloudflare Worker'}</p>
   ${actionButton('present-qr', 'PictureInPicture2', 'เปิด QR ลอย', 'full qr-present-button', 'title="เปิดหน้าต่าง QR อยู่เหนือโปรแกรมอื่น"')}
   <div class="qr-actions">${iconButton('copy-qr', 'Copy', 'คัดลอกลิงก์ QR')}${iconButton('open-qr', 'ExternalLink', 'เปิดหน้ารับเช็คชื่อ')}${iconButton('refresh-qr', 'RefreshCw', 'รับ QR ใหม่')}</div>
-  ${state.mode === 'live' ? `<div class="usb-controls">${actionButton('notebook-connect', 'Wifi', 'เชื่อมต่อผ่าน hotspot', 'full')}<p id="notebook-status" class="muted" role="status"></p></div>` : ''}</aside></div>`}`;
+  </aside></div>`}`;
 }
 
 function rosterBody() {
@@ -266,7 +214,7 @@ async function reload(preferred = {}) {
   if (generation === state.generation) { state.loading = false; render(); await refreshQr(); }
 }
 
-function clearQr() { state.qr = null; state.nextQr = 0; state.qrEpoch++; syncUsbQr(); syncNotebookQr(); void drawQr(); }
+function clearQr() { state.qr = null; state.nextQr = 0; state.qrEpoch++; void drawQr(); }
 
 async function refreshQr() {
   const current = session();
@@ -281,7 +229,6 @@ async function refreshQr() {
     // Anchoring to request start avoids extending validity by network latency.
     state.qr = { ...issued, deadline: requestStarted + Math.max(0, Date.parse(issued.expires_at) - Date.parse(issued.issued_at)) };
     state.nextQr = performance.now() + issued.refresh_after_seconds * 1000;
-    syncUsbQr(); syncNotebookQr();
     await drawQr();
     const node = document.querySelector('#qr-status'); if (node) node.textContent = state.mode === 'demo' ? 'QR ตัวอย่าง · อายุ 20 วินาที' : `TOKEN · ${issued.token_id}`;
   } catch (error) {
@@ -339,9 +286,7 @@ function settingsModal() {
   showModal('ตั้งค่าการเชื่อมต่อ', `<form id="settings-form">
     ${field('Cloudflare Worker URL', 'workerUrl', config.workerUrl || '', 'url', 'placeholder="https://student-check-in-api.example.workers.dev"')}
     <label>Firebase Web config (JSON)<textarea name="firebase" rows="8" spellcheck="false" required>${e(JSON.stringify(config.firebase || { apiKey: '', authDomain: 'student-check-in-rmuti.firebaseapp.com', projectId: 'student-check-in-rmuti', appId: '' }, null, 2))}</textarea></label>
-    <p class="muted">เฉพาะ Web config สาธารณะ · ไม่ใส่ service account หรือ signing secret</p>${formFooter('บันทึก')}</form>
-    ${state.mode === 'live' && state.user && canTeach() ? `<details class="usb-fallback"><summary>ESP32 host สำรอง</summary>${actionButton('usb-connect', 'Usb', 'เชื่อมต่อ ESP32', 'full', 'type="button"')}<p id="usb-status" class="muted" role="status"></p></details>` : ''}`);
-  updateUsbStatus();
+    <p class="muted">เฉพาะ Web config สาธารณะ · ไม่ใส่ service account หรือ signing secret</p>${formFooter('บันทึก')}</form>`);
 }
 
 function creationModal(type) {
@@ -457,19 +402,7 @@ async function handleAction(action, button) {
     case 'scan-qr': scannerModal(); return;
     case 'teacher': state.view = 'teacher'; state.result = null; render(); if (canTeach()) await reload(); return;
     case 'student': state.view = 'student'; clearQr(); render(); return;
-    case 'logout': qrPresenter.close(); clearQr(); notebookBridge.disconnect(); await usbBridge.disconnect(); closeQrScanner(); modal.close(); leaveUI.reset(); state.authMode = 'login'; state.verificationSentAt = 0; await logout(); return;
-    case 'notebook-connect': {
-      if (state.mode !== 'live' || !state.user || !canTeach()) throw new Error('ต้องเข้าสู่ระบบผู้สอนก่อน');
-      if (notebookBridge.connected || notebookBridge.connecting) notebookBridge.disconnect();
-      else { notebookBridge.connect(); await usbBridge.disconnect(); syncNotebookQr(); }
-      return;
-    }
-    case 'usb-connect': {
-      if (state.mode !== 'live' || !canTeach()) return;
-      if (usbBridge.wanted || usbBridge.connected) await usbBridge.disconnect();
-      else { notebookBridge.disconnect(); await usbBridge.connect(); syncUsbQr(); if (usbBridge.connected && !state.qr) await refreshQr(); }
-      updateUsbStatus(); return;
-    }
+    case 'logout': qrPresenter.close(); clearQr(); closeQrScanner(); modal.close(); leaveUI.reset(); state.authMode = 'login'; state.verificationSentAt = 0; await logout(); return;
     case 'new-course': creationModal('course'); return;
     case 'archive-course': {
       showModal('ลบรายวิชา', `<form id="archive-course-form"><p>ลบรายวิชา ${e(selectedCourse()?.course_code)} · ${e(selectedCourse()?.course_name)} จากรายการใช้งาน?</p><p class="muted">หยุดรับเช็คชื่อทุกกลุ่มเรียนในวิชานี้ เก็บรายชื่อ ประวัติ และคะแนนไว้ สามารถคืนรายวิชาได้</p>${formFooter('ยืนยันลบรายวิชา')}</form>`);
@@ -647,7 +580,6 @@ async function perform(task, form) {
     if (confirmImport) confirmImport.disabled = !importRows.length || importRows.length > 200 || validateStudents(importRows, studentEmailDomain).some((row) => row.errors.length);
     app.querySelectorAll('button').forEach((button) => { if (button.dataset.action && !['new-section', 'new-session', 'edit-session', 'attendance-leave', 'import', 'export', 'export-scores', 'archive-section', 'restore-section', 'archive-course', 'restore-course', 'purge-course', 'start-session'].includes(button.dataset.action)) button.disabled = false; });
     if (document.querySelector('main')?.getAttribute('aria-busy') === 'true') render();
-    updateUsbStatus();
     updatePresenterButton();
   }
 }
@@ -704,8 +636,6 @@ async function setupLive() {
 let sessionClockKey = '';
 setInterval(() => {
   updateCountdown();
-  syncUsbQr();
-  syncNotebookQr();
   const current = session();
   if (state.view === 'teacher' && current && !state.busy && !state.loading) {
     const now = Date.now();
@@ -733,11 +663,11 @@ modal.addEventListener('close', () => { if (!modal.open) { closeQrScanner(); lea
 modal.addEventListener('cancel', closeQrScanner);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    // An open USB relay continues serving the room while the teacher uses another tab.
-    if (!usbBridge.connected && !notebookBridge.connected && !qrPresenter.isOpen) clearQr();
+    // Keep refreshing while the floating QR window is being presented.
+    if (!qrPresenter.isOpen) clearQr();
     if (closeQrScanner()) modal.close();
-  } else { syncUsbQr(); usbBridge.resume(); void refreshQr(); }
+  } else { void refreshQr(); }
 });
-window.addEventListener('pagehide', () => { qrPresenter.close(); closeQrScanner(); clearQr(); notebookBridge.disconnect(); void usbBridge.disconnect(); });
+window.addEventListener('pagehide', () => { qrPresenter.close(); closeQrScanner(); clearQr(); });
 render();
 if (state.mode === 'demo' && state.view === 'teacher') reload(); else setupLive().catch((error) => toast(error.message, true));

@@ -155,19 +155,11 @@ dialog.wide { width: min(1100px, calc(100% - 30px)); }dialog::backdrop { backgro
   .top-actions { margin-left: auto; }
   .mode-label select { max-width: none; }
 }
-.usb-controls { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-.usb-controls button { min-height: 44px; white-space: normal; }
-.usb-controls p { margin-bottom: 0; overflow-wrap: anywhere; text-align: center; }
-.usb-controls #notebook-status { margin: 8px 0 14px; }
 .qr-present-button { white-space: normal; min-height: 44px; margin-bottom: 14px; }
 @media (max-width: 850px) {
   .brand-block { grid-template-columns: minmax(0, 1fr); gap: 8px 14px; }
   .brand-credit { grid-column: 1 / -1; grid-row: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; border: 0; padding: 0; }
 }
-.usb-fallback { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); }
-.usb-fallback summary { cursor: pointer; padding: 10px 0; }
-.usb-fallback button { white-space: normal; }
-.usb-fallback p { margin-top: 10px; }
 .qr-heading { flex-wrap: wrap; }
 .leave-tabs { margin: 20px 0; }
 .leave-list { display: grid; gap: 0; margin-top: 24px; }
